@@ -11,7 +11,7 @@
   });
 
   var init = function() {
-    var domAll = document.querySelectorAll(".language-mermaid");
+    var domAll = document.body.querySelectorAll(".language-mermaid");
     for (var i = 0; i < domAll.length; i++) {
     var dom = domAll[i];
     var graphSource = dom.innerText || dom.textContent;
@@ -27,6 +27,8 @@
     var graph = mermaid.render('graphDiv' + i, graphSource, insertSvg.bind(dom))
     }
   };
+
+  window.MacDownRenderMermaid = init;
  
   if (typeof window.addEventListener != "undefined") {
     window.addEventListener("load", init, false);

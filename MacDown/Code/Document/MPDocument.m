@@ -33,6 +33,37 @@
 #import <JavaScriptCore/JavaScriptCore.h>
 
 static NSString * const kMPDefaultAutosaveName = @"Untitled";
+static NSString * const kMPPreviewBodyStartTag =
+    @"<body>";
+static NSString * const kMPPreviewBodyEndTag =
+    @"</body>";
+
+static BOOL MPExtractPreviewBody(NSString *html, NSString **content,
+                                 NSString **shell)
+{
+    NSRange start = [html rangeOfString:kMPPreviewBodyStartTag];
+    if (start.location == NSNotFound)
+        return NO;
+
+    NSUInteger contentStart = NSMaxRange(start);
+    NSRange searchRange = NSMakeRange(contentStart, html.length - contentStart);
+    NSRange end = [html rangeOfString:kMPPreviewBodyEndTag
+                              options:0 range:searchRange];
+    if (end.location == NSNotFound)
+        return NO;
+
+    if (content)
+        *content = [html substringWithRange:NSMakeRange(contentStart,
+                                                        end.location - contentStart)];
+    if (shell)
+    {
+        NSMutableString *value = [[html substringToIndex:contentStart] mutableCopy];
+        [value appendString:kMPPreviewBodyEndTag];
+        [value appendString:[html substringFromIndex:NSMaxRange(end)]];
+        *shell = value;
+    }
+    return YES;
+}
 
 
 NS_INLINE NSString *MPEditorPreferenceKeyWithValueKey(NSString *key)
@@ -201,6 +232,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 @property BOOL shouldHandleBoundsChange;
 @property BOOL isPreviewReady;
 @property (strong) NSURL *currentBaseUrl;
+@property (copy) NSString *lastPreviewHTMLShell;
 @property CGFloat lastPreviewScrollTop;
 @property (nonatomic, readonly) BOOL needsHtml;
 @property (nonatomic) NSUInteger totalWords;
@@ -1069,49 +1101,69 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
 
     self.manualRender = self.preferences.markdownManualRender;
 
-#if 0
-    // Unfortunately this DOM-replacing causes a lot of problems...
-    // 1. MathJax needs to be triggered.
-    // 2. Prism rendering is lost.
-    // 3. Potentially more.
-    // Essentially all JavaScript needs to be run again after we replace
-    // the DOM. I have no idea how many more problems there are, so we'll have
-    // to back off from the path for now... :(
+    NSString *contentHTML = nil;
+    NSString *htmlShell = nil;
+    BOOL hasPreviewBody = MPExtractPreviewBody(html, &contentHTML, &htmlShell);
+    BOOL containsExecutableHTML =
+        [contentHTML rangeOfString:@"<script" options:NSCaseInsensitiveSearch].location
+        != NSNotFound;
 
-    // If we're working on the same document, try not to reload.
-    if (self.isPreviewReady && [self.currentBaseUrl isEqualTo:baseUrl])
+    // Updating the existing DOM avoids a full WebView navigation on every
+    // edit. Keep the page and its scroll position when only Markdown changed.
+    if (self.isPreviewReady && hasPreviewBody && !containsExecutableHTML
+            && [self.currentBaseUrl isEqualTo:baseUrl]
+            && [self.lastPreviewHTMLShell isEqualToString:htmlShell])
     {
-        // HACK: Ideally we should only inject the parts that changed, and only
-        // get the parts we need. For now we only get a complete HTML codument,
-        // and rely on regex to get the parts we want in the DOM.
+        NSArray *arguments = @[contentHTML];
+        NSData *jsonData = [NSJSONSerialization dataWithJSONObject:arguments
+                                                            options:0 error:NULL];
+        NSString *json = [[NSString alloc] initWithData:jsonData
+                                               encoding:NSUTF8StringEncoding];
+        json = [json stringByReplacingOccurrencesOfString:@"\u2028"
+                                                withString:@"\\u2028"];
+        json = [json stringByReplacingOccurrencesOfString:@"\u2029"
+                                                withString:@"\\u2029"];
 
-        // Use the existing tree if available, and replace the content.
-        DOMDocument *doc = self.preview.mainFrame.DOMDocument;
-        DOMNodeList *htmlNodes = [doc getElementsByTagName:@"html"];
-        if (htmlNodes.length >= 1)
+        NSString *script = [NSString stringWithFormat:
+            @"(function(){"
+             "var args=%@, html=args[0], body=document.body;"
+             "if(!body)return false;"
+             "body.innerHTML=html;"
+             "void body.offsetHeight;"
+             "var tasks=document.querySelectorAll('.task-list-item input');for(var i=0;i<tasks.length;i++)tasks[i].disabled=true;"
+             "if(window.Prism&&Prism.highlightAll)Prism.highlightAll();"
+             "if(window.MacDownRenderMermaid)window.MacDownRenderMermaid();"
+             "if(window.MacDownRenderGraphviz)window.MacDownRenderGraphviz();"
+             "if(window.MathJax&&MathJax.Hub)MathJax.Hub.Queue(['Typeset',MathJax.Hub,document.body]);"
+             "return true;"
+             "})()", json];
+        id result = [self.preview.windowScriptObject evaluateWebScript:script];
+        if ([result respondsToSelector:@selector(boolValue)] && [result boolValue])
         {
-            static NSString *pattern = @"<html>(.*)</html>";
-            static int opts = NSRegularExpressionDotMatchesLineSeparators;
-
-            // Find things inside the <html> tag.
-            NSRegularExpression *regex =
-                [[NSRegularExpression alloc] initWithPattern:pattern
-                                                     options:opts error:NULL];
-            NSTextCheckingResult *result =
-                [regex firstMatchInString:html options:0
-                                    range:NSMakeRange(0, html.length)];
-            html = [html substringWithRange:[result rangeAtIndex:1]];
-
-            // Replace everything in the old <html> tag.
-            DOMElement *htmlNode = (DOMElement *)[htmlNodes item:0];
-            htmlNode.innerHTML = html;
-
+            self.lastPreviewHTMLShell = htmlShell;
+            self.alreadyRenderingInWeb = NO;
+            self.renderToWebPending = NO;
+            [self.preview setNeedsDisplay:YES];
+            [self.preview displayIfNeeded];
+            [self.preview.mainFrame.frameView setNeedsDisplay:YES];
+            [self.preview.mainFrame.frameView displayIfNeeded];
+            [self.preview.window displayIfNeeded];
+            if (self.preferences.editorShowWordCount)
+                [self updateWordCount];
+            [self scaleWebview];
+            if (self.preferences.editorSyncScrolling)
+            {
+                [self updateHeaderLocations];
+                [self syncScrollers];
+            }
             return;
         }
     }
-#endif
 
-    // Reload the page if there's not valid tree to work with.
+    // Reload for a new document, changed rendering options, or HTML that
+    // contains executable scripts which must run as part of page parsing.
+    self.isPreviewReady = NO;
+    self.lastPreviewHTMLShell = htmlShell;
     [self.preview.mainFrame loadHTMLString:html baseURL:baseUrl];
     self.currentBaseUrl = baseUrl;
 }

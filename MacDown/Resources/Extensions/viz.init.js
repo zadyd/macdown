@@ -26,6 +26,8 @@
       doGraphviz(graphviz_engines[i]);
     }
   };
+
+  window.MacDownRenderGraphviz = init;
   if (typeof window.addEventListener != "undefined") {
     window.addEventListener("load", init, false);
   } else {
