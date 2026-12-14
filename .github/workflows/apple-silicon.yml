@@ -1,0 +1,56 @@
+name: Apple Silicon build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+
+      - name: Install CocoaPods dependencies
+        run: bundle exec pod install
+
+      - name: Generate Markdown syntax parser
+        run: make -C Dependency/peg-markdown-highlight
+
+      - name: Run tests
+        run: >-
+          CI=true xcodebuild -workspace MacDown.xcworkspace
+          -scheme MacDown -configuration Debug -sdk macosx
+          -derivedDataPath DerivedData
+          ARCHS=arm64 ONLY_ACTIVE_ARCH=YES MACOSX_DEPLOYMENT_TARGET=12.0
+          CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES
+          CODE_SIGNING_REQUIRED=NO test
+
+      - name: Build release application
+        run: >-
+          CI=true xcodebuild -workspace MacDown.xcworkspace
+          -scheme MacDown -configuration Release -sdk macosx
+          -derivedDataPath DerivedData
+          ARCHS=arm64 ONLY_ACTIVE_ARCH=YES MACOSX_DEPLOYMENT_TARGET=12.0
+          CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES
+          CODE_SIGNING_REQUIRED=NO build
+
+      - name: Verify application architectures
+        shell: bash
+        run: |
+          app="DerivedData/Build/Products/Release/MacDown.app"
+          test -d "$app"
+          while IFS= read -r -d '' binary; do
+            if file -b "$binary" | grep -q 'Mach-O'; then
+              lipo -verify_arch arm64 "$binary"
+            fi
+          done < <(find "$app" -type f -print0)
