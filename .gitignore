@@ -25,6 +25,11 @@
 # c.f. http://www.westwind.com/reference/os-x/invisibles.html
 
 .DS_Store
+/.bundle/
+/vendor/
+Dependency/peg-markdown-highlight/27.2-*/
+Dependency/version/27.2-*/
+MacDown/Resources/Styles/GitHub-2020.css
 
 # c.f. http://www.westwind.com/reference/os-x/invisibles.html
 

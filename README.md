@@ -1,19 +1,22 @@
 # MacDown
 
-[![](https://img.shields.io/github/release/MacDownApp/macdown.svg)](http://macdown.uranusjr.com/download/latest/)
-![Total downloads](https://img.shields.io/github/downloads/MacDownApp/macdown/latest/total.svg)
-[![Build Status](https://travis-ci.org/MacDownApp/macdown.svg?branch=master)](https://travis-ci.org/MacDownApp/macdown)
+MacDown is an open source Markdown editor for macOS, released under the MIT License. The author stole the idea from [Chen Luo](https://twitter.com/chenluois)’s [Mou](http://mouapp.com) so that people can make crappy clones.
 
-
-MacDown is an open source Markdown editor for OS X, released under the MIT License. The author stole the idea from [Chen Luo](https://twitter.com/chenluois)’s [Mou](http://mouapp.com) so that people can make crappy clones.
-
-Visit the [project site](http://macdown.uranusjr.com/) for more information, or download [MacDown.app.zip](http://macdown.uranusjr.com/download/latest/) directly from the [latest releases](https://github.com/MacDownApp/macdown/releases/latest) page.
+This repository is an **unofficial community fork** maintained independently from the original MacDown project. It provides an Apple Silicon build for macOS 12 and later. The fork is not affiliated with MacDownApp or the original author.
 
 ## Install
 
-[Download](http://macdown.uranusjr.com/download/latest/), unzip, and drag the app to Applications folder. MacDown is also available through [Homebrew Cask](https://caskroom.github.io/):
+[Download the ARM64 build from GitHub Releases](https://github.com/zadyd/macdown/releases). The archive is ad-hoc signed and is not notarized. On first launch, Control-click the app, choose **Open**, and confirm the macOS prompt. If macOS blocks the app, use **System Settings → Privacy & Security → Open Anyway** after the first attempt.
 
-    brew install --cask macdown
+The SHA-256 checksum for each release archive is listed in the attached `SHA256SUMS.txt` file. Verify it from Terminal with `shasum -a 256 -c SHA256SUMS.txt` from the directory containing both files.
+
+The **Check for Updates…** menu opens this fork's Releases page. It does not install updates automatically.
+
+## Apple Silicon community build
+
+The distributed application is built for `arm64` and requires macOS 12 or later. It does not include Intel support. Its bundle identifier is `com.zadyd.macdown`, so it can be installed alongside the original app. Source changes and release notes are published in this fork.
+
+Builds made from this repository are community builds. Please report fork-specific issues in the [fork issue tracker](https://github.com/zadyd/macdown/issues).
 
 ## Screenshot
 
@@ -49,19 +52,11 @@ The following editor themes and CSS files are extracted from [Mou](http://mouapp
 
 If you wish to build MacDown yourself, you will need the following components/tools:
 
-* OS X SDK (10.14 or later)
+* macOS 12 or later
+* Xcode 14 or later
 * Git
-* [Bundler](http://bundler.io)
-
-> Note: Old versions of CocoaPods are not supported. Please use Bundler to execute CocoaPods, or make sure your CocoaPods is later than shown in `Gemfile.lock`.
-
-> Note: The Command Line Tools (CLT) should be unnecessary. If you failed to compile without it, please install CLT with
->
->     xcode-select --install
->
-> and report back.
-
-An appropriate SDK should be bundled with Xcode 5 or later versions.
+* Ruby 3.3 or later and [Bundler](http://bundler.io)
+* CocoaPods 1.17 or later
 
 ### Environment Setup
 
@@ -72,12 +67,11 @@ After cloning the repository, run the following commands inside the repository r
     bundle exec pod install
     make -C Dependency/peg-markdown-highlight
 
-and open `MacDown.xcworkspace` in Xcode. The first command initialises the dependency submodule(s) used in MacDown; the second one installs dependencies managed by CocoaPods.
+Then build the app with:
 
-Refer to the official guides of Git and CocoaPods if you need more instructions. If you run into build issues later on, try running the following commands to update dependencies:
+    xcodebuild -workspace MacDown.xcworkspace -scheme MacDown -configuration Release -sdk macosx ARCHS=arm64 MACOSX_DEPLOYMENT_TARGET=12.0 CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build
 
-    git submodule update
-    bundle exec pod install
+The generated application will be in Xcode's build products directory. Building from source does not notarize the app.
 
 ### Translation
 
@@ -91,7 +85,7 @@ Please help translation on [Transifex](https://www.transifex.com/macdown/macdown
 
 Join our [Gitter channel](https://gitter.im/MacDownApp/macdown) if you have any problems with MacDown. Any suggestions are welcomed, too!
 
-You can also [file an issue directly](https://github.com/MacDownApp/macdown/issues/new) on GitHub if you prefer so. But please, **search first to make sure no-one has reported the same issue already** before opening one yourself. MacDown does not update in your computer immediately when we make changes, so something you experienced might be known, or even fixed in the development version.
+For this community build, please [file an issue in this fork](https://github.com/zadyd/macdown/issues/new). For issues in the original project, use the [upstream issue tracker](https://github.com/MacDownApp/macdown/issues).
 
 MacDown depends a lot on other open source projects, such as [Hoedown](https://github.com/hoedown/hoedown) for Markdown-to-HTML rendering, [Prism](http://prismjs.com) for syntax highlighting (in code blocks), and [PEG Markdown Highlight](https://github.com/ali-rantakari/peg-markdown-highlight) for editor highlighting. If you find problems when using those particular features, you can also consider reporting them directly to upstream projects as well as to MacDown’s issue tracker. I will do what I can if you report it here, but sometimes it can be more beneficial to interact with them directly.
 
